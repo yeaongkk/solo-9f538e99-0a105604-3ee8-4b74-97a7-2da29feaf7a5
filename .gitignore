@@ -1,0 +1,10 @@
+# 仿真/综合临时与缓存产物
+*.vvp
+*.vcd
+__pycache__/
+*.pyc
+/tmp/
+results/run/
+
+# 保留 results/ 下的权威交付产物, 忽略本地零散临时副本
+.solo-check/

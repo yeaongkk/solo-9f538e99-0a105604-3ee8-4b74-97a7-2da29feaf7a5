@@ -1,0 +1,6 @@
+.git
+results/*.vcd
+/tmp
+**/*.vvp
+__pycache__
+*.pyc

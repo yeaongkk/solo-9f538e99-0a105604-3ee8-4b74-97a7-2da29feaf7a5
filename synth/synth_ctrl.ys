@@ -1,0 +1,21 @@
+#==============================================================================
+# synth/synth_ctrl.ys — 仅综合控制器 (不含存储器行为模型)
+# 检查锁存器, 统计触发器位数 (约束 <= 320)
+# 用法: yosys -q synth/synth_ctrl.ys
+#==============================================================================
+read_verilog -sv rtl/spi_write_ctrl.v
+synth -flatten -top spi_write_ctrl
+
+# 综合后统计
+tee -o results/synth_stat.txt stat -width
+
+# 锁存器检查: 列出所有 $_DLATCH_* (期望无匹配)
+log "=== latch check (expect no objects) ==="
+tee -o results/latch_check.txt select -list t:$_DLATCH_*
+
+# 触发器清单 (每行一个 DFF 单元; 单元数 = 触发器位数)
+tee -o results/ff_list.txt select -list t:$_DFF_* t:$_SDFF*
+
+# 门级网表
+write_verilog -noattr results/spi_write_ctrl_gate.v
+log "=== synthesis done ==="

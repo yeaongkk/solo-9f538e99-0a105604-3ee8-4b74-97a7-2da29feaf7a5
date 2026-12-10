@@ -1,0 +1,31 @@
+
+3. Printing statistics.
+
+=== spi_write_ctrl ===
+
+        +----------Local Count, excluding submodules.
+        | 
+     1727 wires
+     2227 wire bits
+       53 public wires
+      357 public wire bits
+       11 ports
+       25 port bits
+     2042 cells
+      114   $_ANDNOT_
+      439   $_AND_
+        2   $_DFF_P_
+      476   $_MUX_
+      217   $_NAND_
+      121   $_NOR_
+       43   $_NOT_
+       44   $_ORNOT_
+      115   $_OR_
+      128   $_SDFFCE_PN0P_
+      109   $_SDFFE_PN0P_
+       10   $_SDFFE_PN1P_
+       15   $_SDFF_PN0_
+        1   $_SDFF_PP0_
+       84   $_XNOR_
+      124   $_XOR_
+

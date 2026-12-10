@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPI 写控制器 · RTL 联调台</title>
+<style>
+:root{
+  --bg:#0f1420; --panel:#171e2e; --panel2:#1e2740; --line:#2a3650;
+  --txt:#e6ebf5; --muted:#8ea0bd; --accent:#4f8cff; --ok:#34d399;
+  --warn:#fbbf24; --err:#f87171; --chip:#243049;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.55 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",monospace}
+header{padding:18px 26px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(180deg,#141b2c,#0f1420)}
+header h1{font-size:18px;margin:0;font-weight:650}
+.badge{background:var(--chip);border:1px solid var(--line);padding:3px 10px;
+  border-radius:999px;color:var(--muted);font-size:12px}
+.wrap{padding:22px 26px;display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+@media(max-width:1080px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--accent);letter-spacing:.4px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+input[type=number],input[type=text]{width:100%;background:var(--panel2);
+  border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 10px;font-family:inherit}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{cursor:pointer;border:0;border-radius:8px;padding:9px 14px;font-weight:600;font-family:inherit}
+.btn-primary{background:var(--accent);color:#fff;width:100%;margin-top:14px}
+.btn-primary:disabled{opacity:.55;cursor:not-allowed}
+.btn-ghost{background:var(--chip);color:var(--txt);border:1px solid var(--line);font-size:12px;padding:6px 10px}
+.entry-tools{display:flex;gap:8px;margin:8px 0 10px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border:1px solid var(--line);padding:5px 7px;text-align:center}
+th{background:var(--panel2);color:var(--muted);font-weight:600;position:sticky;top:0}
+.entry-row input{padding:6px 8px}
+.entry-row td{padding:4px}
+.del{color:var(--err);cursor:pointer;background:none;font-size:14px}
+.scroll{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kpi .v{font-size:22px;font-weight:700;margin-top:3px}
+.kpi .k{font-size:12px;color:var(--muted)}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+.frame{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.frame .meta{color:var(--muted);font-size:12px;margin-bottom:6px}
+.byte{display:inline-block;background:var(--chip);border:1px solid var(--line);
+  border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;font-weight:600}
+.byte.cmd{color:var(--accent);border-color:var(--accent)}
+.byte.addr{color:var(--warn)}
+.memgrid{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+.memcell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  border-radius:4px;font-size:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.memcell.ff{color:#475067}
+.memcell.written{background:#16352b;border-color:#1f6b52;color:var(--ok);font-weight:700}
+.memcell.overwrite{background:#3a2a12;border-color:#8a6420;color:var(--warn);font-weight:700}
+.memaddr{font-size:10px;color:var(--muted);text-align:center;margin-top:2px}
+.wavewrap{max-height:420px;overflow:auto}
+.lvl0{color:#6b7691}.lvl1{color:var(--ok)}
+.tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px}
+.tag.pass{background:#0f3d2e;color:var(--ok)} .tag.fail{background:#451c1c;color:var(--err)}
+.muted{color:var(--muted);font-size:12px}
+.preset{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.preset button{flex:1;min-width:90px}
+#status{margin-top:10px;font-size:13px;min-height:20px}
+.hidden{display:none}
+details summary{cursor:pointer;color:var(--muted);font-size:12px;margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>SPI 写控制器 · RTL 联调台</h1>
+  <span class="badge">Mode 0 · MSB first · 2 拍/位 · 页 16B</span>
+  <span class="badge" id="health">工具链检测中…</span>
+</header>
+
+<div class="wrap">
+  <!-- 左侧: 参数与写入序列 -->
+  <div>
+    <div class="card">
+      <h2>参数设置</h2>
+      <label>忙态拍数 B（0～120）</label>
+      <input type="number" id="B" min="0" max="120" value="80">
+      <div class="preset">
+        <button class="btn-ghost" onclick="loadSpec()">载入规范场景</button>
+        <button class="btn-ghost" onclick="loadWrap()">载入跨页回卷</button>
+        <button class="btn-ghost" onclick="loadOverwrite()">载入同址覆写</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>写入序列（至多 64 笔）</h2>
+      <div class="entry-tools">
+        <button class="btn-ghost" onclick="addEntry()">＋ 新增一笔</button>
+        <button class="btn-ghost" onclick="clearEntries()">清空</button>
+        <span class="muted" id="entryCount">0 / 64</span>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>#</th><th>地址 (hex)</th><th>数据 (hex)</th><th></th></tr></thead>
+          <tbody id="entryBody"></tbody>
+        </table>
+      </div>
+      <button class="btn-primary" id="runBtn" onclick="runSim()">运行 RTL 仿真 + 综合</button>
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <!-- 右侧: 结果 -->
+  <div>
+    <div class="card hidden" id="kpiCard">
+      <h2>总览</h2>
+      <div class="kpis" id="kpis"></div>
+    </div>
+
+    <div class="card hidden" id="frameCard">
+      <h2>SPI 帧</h2>
+      <div id="frames"></div>
+    </div>
+
+    <div class="card hidden" id="memCard">
+      <h2>存储器终态（256 字节）</h2>
+      <div class="muted" style="margin-bottom:8px">
+        <span class="memcell written" style="display:inline-flex;width:18px;height:18px;aspect-ratio:auto"></span> 已写
+        <span class="memcell overwrite" style="display:inline-flex;width:18px;height:18px;aspect-ratio:auto;margin-left:10px"></span> 同址覆写
+        <span class="memcell ff" style="display:inline-flex;width:18px;height:18px;aspect-ratio:auto;margin-left:10px;background:var(--panel2)">FF</span> 未写
+      </div>
+      <div class="memgrid" id="memgrid"></div>
+    </div>
+
+    <div class="card hidden" id="synthCard">
+      <h2>综合结果（Yosys）</h2>
+      <div class="kpis" id="synthKpis"></div>
+    </div>
+
+    <div class="card hidden" id="waveCard">
+      <h2>逐拍波形</h2>
+      <div class="muted" id="waveNote"></div>
+      <div class="wavewrap scroll">
+        <table id="waveTable"></table>
+      </div>
+      <details><summary>查看仿真日志尾部</summary><pre id="simLog" class="muted"></pre></details>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let entries = [];
+
+function renderEntries(){
+  const body = $("entryBody");
+  body.innerHTML = entries.map((e,i)=>`
+    <tr class="entry-row">
+      <td class="muted">${i+1}</td>
+      <td><input value="${e.addr.toString(16).toUpperCase().padStart(2,'0')}"
+            onchange="updEntry(${i},'addr',this.value)"></td>
+      <td><input value="${e.data.toString(16).toUpperCase().padStart(2,'0')}"
+            onchange="updEntry(${i},'data',this.value)"></td>
+      <td><span class="del" onclick="delEntry(${i})">✕</span></td>
+    </tr>`).join("");
+  $("entryCount").textContent = `${entries.length} / 64`;
+}
+function addEntry(a=0,d=0){ if(entries.length>=64)return; entries.push({addr:a,data:d}); renderEntries(); }
+function delEntry(i){ entries.splice(i,1); renderEntries(); }
+function clearEntries(){ entries=[]; renderEntries(); }
+function updEntry(i,k,v){ entries[i][k]=parseInt(v,16)||0; }
+function setEntries(list){ entries=list.map(([a,d])=>({addr:a,data:d})); renderEntries(); }
+
+function loadSpec(){
+  $("B").value=80;
+  const list=[]; for(let a=27;a<=36;a++) list.push([a,0x10+(a-27)]);
+  list.push([32,0x77]); setEntries(list);
+}
+function loadWrap(){
+  $("B").value=80;
+  setEntries([[0x1E,0xE1],[0x1F,0xE2],[0x20,0xD1],[0x21,0xD2]]);
+}
+function loadOverwrite(){
+  $("B").value=40;
+  setEntries([[10,0xAA],[10,0xBB],[10,0xCC],[20,0x11]]);
+}
+
+async function checkHealth(){
+  try{
+    const r=await fetch("/api/health"); const d=await r.json();
+    const ok=d.iverilog&&d.vvp&&d.yosys;
+    $("health").textContent = ok ? "iverilog / vvp / yosys 就绪"
+                                  : "部分工具缺失";
+    $("health").className = "badge " + (ok?"ok":"err");
+  }catch(e){ $("health").textContent="后端未连接"; $("health").className="badge err"; }
+}
+
+function tag(ok,txt){ return `<span class="tag ${ok?'pass':'fail'}">${txt}</span>`; }
+
+function renderKpis(d){
+  const s=d.summary;
+  const items=[
+    ["总拍数 (首笔→确闲)", s.total_cycles, ""],
+    ["1200 拍预算", s.within_1200?"满足":"超支", s.within_1200?"ok":"err"],
+    ["写入笔数", s.n_entries, ""],
+    ["忙态 B", d.B, ""],
+    ["检查错误", s.errors, s.errors===0?"ok":"err"],
+  ];
+  $("kpis").innerHTML=items.map(([k,v,c])=>
+    `<div class="kpi"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
+  $("kpiCard").classList.remove("hidden");
+}
+
+function renderFrames(frames){
+  const names={6:"WREN 写使能",2:"WRITE 页写",5:"RDSR 读状态"};
+  $("frames").innerHTML=frames.map((f,idx)=>{
+    const bytes=f.bytes.map((b,j)=>{
+      const cls = j===0?"cmd":(f.bytes[0]==="02"&&j===1?"addr":"");
+      return `<span class="byte ${cls}">0x${b.toUpperCase()}</span>`;
+    }).join("");
+    const cmd=parseInt(f.bytes[0],16);
+    return `<div class="frame"><div class="meta">帧 ${f.frame} · ${names[cmd]||"未知"} · ${f.nbytes} 字节</div>${bytes}</div>`;
+  }).join("");
+  $("frameCard").classList.remove("hidden");
+}
+
+function renderMem(d){
+  const mem=d.summary.mem.map(h=>parseInt(h,16));
+  const addrs=new Set(d.entries.map(e=>e.addr));
+  const overwritten=new Set();
+  const seen={};
+  d.entries.forEach(e=>{ if(seen[e.addr]!==undefined) overwritten.add(e.addr); seen[e.addr]=1; });
+  let html="";
+  for(let a=0;a<256;a++){
+    const v=mem[a];
+    let cls="memcell";
+    if(overwritten.has(a)) cls+=" overwrite";
+    else if(addrs.has(a)) cls+=" written";
+    else if(v===0xFF) cls+=" ff";
+    html+=`<div title="地址 ${a} (0x${a.toString(16).toUpperCase()}) = 0x${v.toString(16).toUpperCase().padStart(2,'0')}">
+      <div class="${cls}">${v.toString(16).toUpperCase().padStart(2,'0')}</div></div>`;
+  }
+  $("memgrid").innerHTML=html;
+  $("memCard").classList.remove("hidden");
+}
+
+function renderSynth(s){
+  if(!s){ $("synthCard").classList.add("hidden"); return; }
+  if(s.error){ $("synthKpis").innerHTML=`<div class="kpi"><div class="v err">综合失败</div></div>`; }
+  else{
+    $("synthKpis").innerHTML=[
+      ["锁存器数量", s.latch_count, s.no_latch?"ok":"err"],
+      ["触发器位数", s.ff_bits, s.ff_within_budget?"ok":"err"],
+      ["触发器预算", `${s.ff_bits} / ${s.ff_budget}`, s.ff_within_budget?"ok":"err"],
+      ["无锁存器", s.no_latch?"是":"否", s.no_latch?"ok":"err"],
+    ].map(([k,v,c])=>`<div class="kpi"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
+  }
+  $("synthCard").classList.remove("hidden");
+}
+
+function renderWave(w){
+  const head=w.header, rows=w.rows;
+  let html="<thead><tr>"+head.map(h=>`<th>${h}</th>`).join("")+"</tr></thead><tbody>";
+  html+=rows.map(r=>"<tr>"+r.map((c,j)=>{
+    if(["csn","sclk","mosi","miso","busy","valid","ready"].includes(head[j]))
+      return `<td class="${c==='1'?'lvl1':'lvl0'}">${c}</td>`;
+    return `<td>${c}</td>`;
+  }).join("")+"</tr>").join("");
+  html+="</tbody>";
+  $("waveTable").innerHTML=html;
+  $("waveNote").textContent = w.truncated ?
+    `波形较长, 仅显示前 ${rows.length} 拍（完整数据见 VCD/CSV）` : `共 ${rows.length} 拍`;
+  $("waveCard").classList.remove("hidden");
+}
+
+async function runSim(){
+  const btn=$("runBtn"); btn.disabled=true; $("status").innerHTML='<span class="warn">仿真与综合运行中…</span>';
+  try{
+    const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({B:parseInt($("B").value,10), entries})});
+    const d=await r.json();
+    if(!d.ok){ $("status").innerHTML=`<span class="err">${d.error}</span>`; return; }
+    $("status").innerHTML='<span class="ok">完成 ✓</span>';
+    renderKpis(d); renderFrames(d.frames); renderMem(d);
+    renderSynth(d.synth); renderWave(d.wave);
+    $("simLog").textContent=d.sim_log_tail||"";
+  }catch(e){
+    $("status").innerHTML=`<span class="err">请求失败: ${e}</span>`;
+  }finally{ btn.disabled=false; }
+}
+
+checkHealth();
+loadSpec();
+</script>
+</body>
+</html>

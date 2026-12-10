@@ -1,0 +1,7 @@
+{
+  "latch_count": 0,
+  "ff_bits": 265,
+  "ff_budget": 320,
+  "ff_within_budget": true,
+  "no_latch": true
+}
